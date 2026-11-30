@@ -424,7 +424,7 @@ export function Sidebar({
           className={[
             "flex h-[67px] shrink-0 items-center border-b border-white/[0.07]",
             isCollapsed
-              ? "flex-col justify-center gap-1.5 px-2"
+              ? "flex-col justify-center gap-1.5 px-2 pt-4"
               : "justify-between gap-2 px-4",
           ].join(" ")}
         >

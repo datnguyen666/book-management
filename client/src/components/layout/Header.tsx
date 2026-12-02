@@ -21,7 +21,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useAuthStore } from "@/store/auth.store";
-import { useLocation, useNavigate, useSearchParams, Link } from "react-router-dom";
+import { matchPath, useLocation, useNavigate, Link } from "react-router-dom";
 import { getAppBranding, getRouteTitle } from "@/utils/branding";
 import { getMediaUrl } from "@/lib/media";
 import { useBooks } from "@/hooks/use-books";
@@ -94,11 +94,11 @@ export function Header({ onMenuClick }: HeaderProps) {
 
   const navigate = useNavigate();
   const location = useLocation();
-  const [searchParams, setSearchParams] = useSearchParams();
 
-  // Kiểm tra trang /books và đồng bộ URL query
-  const isBooksPage = location.pathname === "/books";
-  const urlSearchParam = searchParams.get("search") || "";
+  // Chỉ hiển thị và kích hoạt thanh tìm kiếm trên Header tại trang Dashboard
+  const isDashboardPage = Boolean(
+    matchPath({ path: "/dashboard", end: true }, location.pathname),
+  );
 
   // State đồng hồ thời gian thực (cập nhật mỗi giây như cũ)
   const [currentTime, setCurrentTime] = useState(new Date());
@@ -112,8 +112,8 @@ export function Header({ onMenuClick }: HeaderProps) {
   }, []);
 
   // Search states & refs
-  const [searchQuery, setSearchQuery] = useState(() => (isBooksPage ? urlSearchParam : ""));
-  const [prevUrlSearch, setPrevUrlSearch] = useState(urlSearchParam);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [prevIsDashboardPage, setPrevIsDashboardPage] = useState(isDashboardPage);
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
@@ -164,37 +164,45 @@ export function Header({ onMenuClick }: HeaderProps) {
     setHeaderImgError(false);
   }
 
-  // Đồng bộ từ khóa từ URL vào input khi đang ở trang /books theo khuyến nghị React (trong render)
-  if (isBooksPage && prevUrlSearch !== urlSearchParam) {
-    setPrevUrlSearch(urlSearchParam);
-    setSearchQuery(urlSearchParam);
-  } else if (!isBooksPage && prevUrlSearch !== "") {
-    setPrevUrlSearch("");
+  // Đặt lại trạng thái tìm kiếm khi rời khỏi trang Dashboard (theo khuyến nghị React trong render)
+  if (prevIsDashboardPage !== isDashboardPage) {
+    setPrevIsDashboardPage(isDashboardPage);
+    if (!isDashboardPage) {
+      setSearchQuery("");
+      setDebouncedQuery("");
+      setIsSearchFocused(false);
+      setIsMobileSearchOpen(false);
+    }
   }
 
   // Debounce search query cho live search preview (300ms)
   useEffect(() => {
+    if (!isDashboardPage) return;
+
     const timer = setTimeout(() => {
       setDebouncedQuery(searchQuery.trim());
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [searchQuery]);
+  }, [isDashboardPage, searchQuery]);
 
-  // Live preview query
-  const shouldFetchLiveSearch = debouncedQuery.length >= 1;
-  const { data: searchResults, isLoading: isSearchLoading } = useBooks({
-    search: shouldFetchLiveSearch ? debouncedQuery : undefined,
-    limit: 5,
-  });
+  // Live preview query (chỉ kích hoạt khi đang ở Dashboard và có từ khóa)
+  const shouldFetchLiveSearch = isDashboardPage && debouncedQuery.length >= 1;
+  const { data: searchResults, isLoading: isSearchLoading } = useBooks(
+    {
+      search: shouldFetchLiveSearch ? debouncedQuery : undefined,
+      limit: 5,
+    },
+    { enabled: shouldFetchLiveSearch },
+  );
 
   const previewBooks = searchResults?.data ?? [];
-  const isDropdownOpen = isSearchFocused && debouncedQuery.length >= 1;
+  const isDropdownOpen = isDashboardPage && isSearchFocused && debouncedQuery.length >= 1;
 
-  // Phím tắt Ctrl+K hoặc Cmd+K để focus tìm kiếm toàn cục
+  // Phím tắt Ctrl+K hoặc Cmd+K để focus tìm kiếm trên Dashboard
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if (isDashboardPage && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         const target = e.target as HTMLElement;
         const isEditing =
           target?.tagName === "INPUT" ||
@@ -223,7 +231,7 @@ export function Header({ onMenuClick }: HeaderProps) {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [isDashboardPage]);
 
   // Đóng dropdown khi click bên ngoài
   useEffect(() => {
@@ -264,43 +272,24 @@ export function Header({ onMenuClick }: HeaderProps) {
 
   const handleSearchSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (!isDashboardPage) return;
+
     const query = searchQuery.trim();
     setIsSearchFocused(false);
     setIsMobileSearchOpen(false);
     searchInputRef.current?.blur();
     mobileSearchInputRef.current?.blur();
 
-    if (isBooksPage) {
-      setSearchParams((prev) => {
-        const next = new URLSearchParams(prev);
-        if (query) {
-          next.set("search", query);
-        } else {
-          next.delete("search");
-        }
-        next.delete("page");
-        return next;
-      });
+    if (query) {
+      navigate(`/books?search=${encodeURIComponent(query)}`);
     } else {
-      if (query) {
-        navigate(`/books?search=${encodeURIComponent(query)}`);
-      } else {
-        navigate("/books");
-      }
+      navigate("/books");
     }
   };
 
   const handleClearSearch = () => {
     setSearchQuery("");
     setDebouncedQuery("");
-    if (isBooksPage && urlSearchParam) {
-      setSearchParams((prev) => {
-        const next = new URLSearchParams(prev);
-        next.delete("search");
-        next.delete("page");
-        return next;
-      });
-    }
     searchInputRef.current?.focus();
     mobileSearchInputRef.current?.focus();
   };
@@ -397,11 +386,12 @@ export function Header({ onMenuClick }: HeaderProps) {
         </div>
       </div>
 
-      {/* ---------------- GIỮA: Thanh Tìm Kiếm Toàn Cục (Desktop) ---------------- */}
-      <div
-        ref={searchContainerRef}
-        className="hidden md:flex flex-1 max-w-xs lg:max-w-md mx-2 relative"
-      >
+      {/* ---------------- GIỮA: Thanh Tìm Kiếm (Chỉ hiển thị ở Dashboard) ---------------- */}
+      {isDashboardPage && (
+        <div
+          ref={searchContainerRef}
+          className="hidden md:flex flex-1 max-w-xs lg:max-w-md mx-2 relative"
+        >
         <form
           onSubmit={handleSearchSubmit}
           className="relative w-full group flex items-center"
@@ -524,22 +514,25 @@ export function Header({ onMenuClick }: HeaderProps) {
             </div>
           </div>
         )}
-      </div>
+        </div>
+      )}
 
       {/* ---------------- PHẢI: Thông báo + User Profile ---------------- */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-        {/* Nút Tìm Kiếm cho Mobile */}
-        <button
-          type="button"
-          onClick={() => {
-            setIsMobileSearchOpen((prev) => !prev);
-            setTimeout(() => mobileSearchInputRef.current?.focus(), 100);
-          }}
-          aria-label="Mở tìm kiếm"
-          className="flex h-10 w-10 md:hidden items-center justify-center rounded-xl border border-stone-200/80 bg-stone-50/60 text-stone-600 transition-all hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C89B3C]/50 cursor-pointer"
-        >
-          <Search size={18} />
-        </button>
+        {/* Nút Tìm Kiếm cho Mobile (Chỉ hiển thị ở Dashboard) */}
+        {isDashboardPage && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsMobileSearchOpen((prev) => !prev);
+              setTimeout(() => mobileSearchInputRef.current?.focus(), 100);
+            }}
+            aria-label="Mở tìm kiếm"
+            className="flex h-10 w-10 md:hidden items-center justify-center rounded-xl border border-stone-200/80 bg-stone-50/60 text-stone-600 transition-all hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C89B3C]/50 cursor-pointer"
+          >
+            <Search size={18} />
+          </button>
+        )}
         {/* Nút Chuông Thông Báo */}
         <div className="relative" ref={notificationMenuRef}>
           <button
@@ -845,8 +838,8 @@ export function Header({ onMenuClick }: HeaderProps) {
         </div>
       </div>
 
-      {/* Mobile Search Overlay / Drawer */}
-      {isMobileSearchOpen && (
+      {/* Mobile Search Overlay / Drawer (Chỉ hiển thị ở Dashboard) */}
+      {isDashboardPage && isMobileSearchOpen && (
         <div
           ref={mobileSearchContainerRef}
           className="md:hidden absolute top-[70px] left-0 right-0 bg-white border-b border-[#E6DFCE] p-3 shadow-xl z-40 animate-in slide-in-from-top-2 duration-150"

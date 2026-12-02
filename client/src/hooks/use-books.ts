@@ -18,11 +18,15 @@ import {
   type GetBooksParams,
 } from "@/api/book.api";
 
-export function useBooks(params: GetBooksParams) {
+export function useBooks(
+  params: GetBooksParams,
+  options?: { enabled?: boolean },
+) {
   return useQuery({
     queryKey: ["books", params],
     queryFn: () => getBooks(params),
     placeholderData: keepPreviousData,
+    enabled: options?.enabled ?? true,
   });
 }
 

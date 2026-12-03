@@ -4,6 +4,7 @@ export type NotificationType =
   | 'BORROW_REQUEST'
   | 'BORROW_APPROVED'
   | 'BORROW_REJECTED'
+  | 'BORROW_RETURNED'
   | 'DUE_SOON'
   | 'OVERDUE';
 

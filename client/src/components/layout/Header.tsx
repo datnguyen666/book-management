@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Bell,
+  BookCheck,
   BookOpen,
   CheckCheck,
   CheckCircle2,
@@ -68,6 +69,11 @@ function getNotificationVisuals(type: NotificationType) {
       return {
         icon: <XCircle size={15} className="text-rose-600 shrink-0" />,
         badgeBg: "bg-rose-50",
+      };
+    case "BORROW_RETURNED":
+      return {
+        icon: <BookCheck size={15} className="text-teal-600 shrink-0" />,
+        badgeBg: "bg-teal-50",
       };
     case "DUE_SOON":
       return {

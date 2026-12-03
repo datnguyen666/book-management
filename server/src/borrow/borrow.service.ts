@@ -23,7 +23,15 @@ export class BorrowService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notificationService: NotificationService,
-  ) { }
+  ) {}
+
+  private formatDateVi(date: Date): string {
+    const d = new Date(date);
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const year = d.getFullYear();
+    return `${day}/${month}/${year}`;
+  }
 
   /**
    * Độc giả gửi yêu cầu mượn sách trực tuyến (Status: PENDING)
@@ -447,11 +455,7 @@ export class BorrowService {
 
     // Tạo thông báo gửi cho bạn đọc sở hữu phiếu
     const bookTitle = result.borrowRecord.book.title;
-    const dueDate = new Date(result.borrowRecord.dueDate);
-    const day = String(dueDate.getDate()).padStart(2, '0');
-    const month = String(dueDate.getMonth() + 1).padStart(2, '0');
-    const year = dueDate.getFullYear();
-    const dueDateStr = `${day}/${month}/${year}`;
+    const dueDateStr = this.formatDateVi(result.borrowRecord.dueDate);
 
     await this.notificationService.createNotification({
       userId: record.memberId,
@@ -927,6 +931,20 @@ export class BorrowService {
         borrowRecord: returnedRecord,
         book: updatedBook,
       };
+    });
+
+    // Tạo thông báo trả sách thành công gửi cho bạn đọc sở hữu phiếu
+    const bookTitle = result.borrowRecord.book.title;
+    const returnedDate = result.borrowRecord.returnedAt ?? new Date();
+    const returnedDateStr = this.formatDateVi(returnedDate);
+
+    await this.notificationService.createNotification({
+      userId: borrowRecord.memberId,
+      title: 'Trả sách thành công',
+      content: `Bạn đã hoàn trả cuốn sách "${bookTitle}" thành công vào ngày ${returnedDateStr}. Cảm ơn bạn đã sử dụng dịch vụ thư viện.`,
+      type: NotificationType.BORROW_RETURNED,
+      link: '/my-borrows',
+      borrowRecordId: borrowRecord.id,
     });
 
     return {

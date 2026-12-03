@@ -64,6 +64,9 @@ export function useRequestBorrow() {
       queryClient.invalidateQueries({
         queryKey: ["books"],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["notifications"],
+      });
     },
   });
 }
@@ -118,6 +121,9 @@ export function useApproveBorrow() {
       queryClient.invalidateQueries({
         queryKey: ["books"],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["notifications"],
+      });
     },
   });
 }
@@ -135,6 +141,9 @@ export function useRejectBorrow() {
       });
       queryClient.invalidateQueries({
         queryKey: ["my-borrows"],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["notifications"],
       });
     },
   });
@@ -181,6 +190,9 @@ export function useReturnBorrow() {
       });
       queryClient.invalidateQueries({
         queryKey: ["books"],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["notifications"],
       });
     },
   });

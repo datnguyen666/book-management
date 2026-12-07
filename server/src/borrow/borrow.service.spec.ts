@@ -52,7 +52,7 @@ describe('BorrowService', () => {
   });
 
   describe('returnBook', () => {
-    it('should update borrow record to RETURNED and notify the borrower', async () => {
+    it('should update borrow record to RETURNED and notify both borrower and staff/admin', async () => {
       const returnedAt = new Date(2026, 11, 3, 15, 0, 0);
       mockPrismaService.borrowRecord.findUnique.mockResolvedValue({
         id: 10,
@@ -79,6 +79,13 @@ describe('BorrowService', () => {
           id: 2,
           username: 'staff',
           fullName: 'Thủ thư A',
+        },
+        member: {
+          id: 42,
+          username: 'member01',
+          fullName: 'Nguyễn Văn A',
+          email: 'member01@book.local',
+          memberCode: 'MEM-0001',
         },
       });
       mockTx.book.findUnique.mockResolvedValue({
@@ -112,6 +119,72 @@ describe('BorrowService', () => {
         content:
           'Bạn đã hoàn trả cuốn sách "Clean Code" thành công vào ngày 03/12/2026. Cảm ơn bạn đã sử dụng dịch vụ thư viện.',
       });
+      expect(
+        mockNotificationService.createForStaffAndAdmin,
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        mockNotificationService.createForStaffAndAdmin,
+      ).toHaveBeenCalledWith({
+        title: 'Trả sách thành công',
+        type: NotificationType.BORROW_RETURNED,
+        link: '/borrows',
+        borrowRecordId: 10,
+        content:
+          'Bạn đọc Nguyễn Văn A (MEM-0001) đã hoàn trả cuốn sách "Clean Code" vào ngày 03/12/2026 (xử lý bởi Thủ thư A).',
+      });
+    });
+
+    it('should fallback to username and omit optional suffixes when memberCode or processedBy is absent', async () => {
+      const returnedAt = new Date(2026, 11, 3, 15, 0, 0);
+      mockPrismaService.borrowRecord.findUnique.mockResolvedValue({
+        id: 11,
+        memberId: 43,
+        bookId: 8,
+        status: BorrowStatus.BORROWING,
+      });
+
+      mockTx.book.updateMany.mockResolvedValue({ count: 1 });
+      mockTx.borrowRecord.update.mockResolvedValue({
+        id: 11,
+        memberId: 43,
+        bookId: 8,
+        status: BorrowStatus.RETURNED,
+        returnedAt,
+        book: {
+          id: 8,
+          title: 'Refactoring',
+          isbn: '9780134757599',
+          quantity: 3,
+          borrowedQuantity: 1,
+        },
+        processedBy: null,
+        member: {
+          id: 43,
+          username: 'reader43',
+          fullName: '',
+          email: 'reader43@book.local',
+          memberCode: null,
+        },
+      });
+      mockTx.book.findUnique.mockResolvedValue({
+        id: 8,
+        title: 'Refactoring',
+        quantity: 3,
+        borrowedQuantity: 1,
+      });
+
+      await service.returnBook(11);
+
+      expect(
+        mockNotificationService.createForStaffAndAdmin,
+      ).toHaveBeenCalledWith({
+        title: 'Trả sách thành công',
+        type: NotificationType.BORROW_RETURNED,
+        link: '/borrows',
+        borrowRecordId: 11,
+        content:
+          'Bạn đọc reader43 đã hoàn trả cuốn sách "Refactoring" vào ngày 03/12/2026.',
+      });
     });
 
     it('should throw NotFoundException and not notify when borrow record does not exist', async () => {
@@ -121,6 +194,9 @@ describe('BorrowService', () => {
         NotFoundException,
       );
       expect(mockNotificationService.createNotification).not.toHaveBeenCalled();
+      expect(
+        mockNotificationService.createForStaffAndAdmin,
+      ).not.toHaveBeenCalled();
     });
 
     it('should throw BadRequestException and not notify when record is already returned', async () => {
@@ -135,6 +211,9 @@ describe('BorrowService', () => {
         BadRequestException,
       );
       expect(mockNotificationService.createNotification).not.toHaveBeenCalled();
+      expect(
+        mockNotificationService.createForStaffAndAdmin,
+      ).not.toHaveBeenCalled();
     });
   });
 });

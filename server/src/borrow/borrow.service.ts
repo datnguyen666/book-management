@@ -232,6 +232,15 @@ export class BorrowService {
               fullName: true,
             },
           },
+          member: {
+            select: {
+              id: true,
+              username: true,
+              fullName: true,
+              email: true,
+              memberCode: true,
+            },
+          },
         },
       }),
       this.prisma.borrowRecord.count({ where }),
@@ -432,6 +441,15 @@ export class BorrowService {
               id: true,
               username: true,
               fullName: true,
+            },
+          },
+          member: {
+            select: {
+              id: true,
+              username: true,
+              fullName: true,
+              email: true,
+              memberCode: true,
             },
           },
         },
@@ -911,6 +929,15 @@ export class BorrowService {
               fullName: true,
             },
           },
+          member: {
+            select: {
+              id: true,
+              username: true,
+              fullName: true,
+              email: true,
+              memberCode: true,
+            },
+          },
         },
       });
 
@@ -933,19 +960,41 @@ export class BorrowService {
       };
     });
 
-    // Tạo thông báo trả sách thành công gửi cho bạn đọc sở hữu phiếu
+    // Tạo thông báo trả sách thành công gửi cho bạn đọc sở hữu phiếu và Ban quản lý (Staff & Admin)
     const bookTitle = result.borrowRecord.book.title;
     const returnedDate = result.borrowRecord.returnedAt ?? new Date();
     const returnedDateStr = this.formatDateVi(returnedDate);
 
-    await this.notificationService.createNotification({
-      userId: borrowRecord.memberId,
-      title: 'Trả sách thành công',
-      content: `Bạn đã hoàn trả cuốn sách "${bookTitle}" thành công vào ngày ${returnedDateStr}. Cảm ơn bạn đã sử dụng dịch vụ thư viện.`,
-      type: NotificationType.BORROW_RETURNED,
-      link: '/my-borrows',
-      borrowRecordId: borrowRecord.id,
-    });
+    const borrowerName =
+      result.borrowRecord.member.fullName ||
+      result.borrowRecord.member.username;
+    const borrowerCode = result.borrowRecord.member.memberCode
+      ? ` (${result.borrowRecord.member.memberCode})`
+      : '';
+    const processorName =
+      result.borrowRecord.processedBy?.fullName ||
+      result.borrowRecord.processedBy?.username;
+    const processorSuffix = processorName
+      ? ` (xử lý bởi ${processorName})`
+      : '';
+
+    await Promise.all([
+      this.notificationService.createNotification({
+        userId: borrowRecord.memberId,
+        title: 'Trả sách thành công',
+        content: `Bạn đã hoàn trả cuốn sách "${bookTitle}" thành công vào ngày ${returnedDateStr}. Cảm ơn bạn đã sử dụng dịch vụ thư viện.`,
+        type: NotificationType.BORROW_RETURNED,
+        link: '/my-borrows',
+        borrowRecordId: borrowRecord.id,
+      }),
+      this.notificationService.createForStaffAndAdmin({
+        title: 'Trả sách thành công',
+        content: `Bạn đọc ${borrowerName}${borrowerCode} đã hoàn trả cuốn sách "${bookTitle}" vào ngày ${returnedDateStr}${processorSuffix}.`,
+        type: NotificationType.BORROW_RETURNED,
+        link: '/borrows',
+        borrowRecordId: borrowRecord.id,
+      }),
+    ]);
 
     return {
       message: 'Book returned successfully',
